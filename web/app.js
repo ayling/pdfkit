@@ -4,6 +4,7 @@
   var dropzone = document.getElementById("dropzone");
   var wmOn = document.getElementById("wmOn");
   var wmText = document.getElementById("wmText");
+  var scanOn = document.getElementById("scanOn");
   var fileHint = document.getElementById("fileHint");
   var statusEl = document.getElementById("status");
   var progress = document.getElementById("progress");
@@ -19,6 +20,8 @@
   try {
     wmOn.checked = localStorage.getItem("pdfkit.wmOn") === "1";
     wmText.value = localStorage.getItem("pdfkit.wmText") || "";
+    var scanSaved = localStorage.getItem("pdfkit.scanOn");
+    scanOn.checked = scanSaved == null ? true : scanSaved === "1";
   } catch (e) {}
   syncWm();
 
@@ -28,10 +31,17 @@
   });
   wmText.addEventListener("input", persistWm);
 
+  scanOn.addEventListener("change", persistScan);
+
   function persistWm() {
     try {
       localStorage.setItem("pdfkit.wmOn", wmOn.checked ? "1" : "0");
       localStorage.setItem("pdfkit.wmText", wmText.value || "");
+    } catch (e) {}
+  }
+  function persistScan() {
+    try {
+      localStorage.setItem("pdfkit.scanOn", scanOn.checked ? "1" : "0");
     } catch (e) {}
   }
   function syncWm() {
@@ -129,7 +139,7 @@
         var photos = files.filter(isImage);
         if (!photos.length) throw new Error("请选择照片或 Word（.docx）");
         fileHint.textContent = "已选 " + photos.length + " 张照片";
-        pages = await Convert.photosToPages(photos, wm);
+        pages = await Convert.photosToPages(photos, wm, Convert.scanOn());
         name = "照片_" + stamp() + ".pdf";
       }
       renderPreview(pages);

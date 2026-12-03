@@ -11,7 +11,7 @@
   <div class="page">
     <header class="hero">
       <h1>转 PDF</h1>
-      <p>照片、Word 在浏览器里转成 PDF，不上传。默认无水印，需要时再自己写。</p>
+      <p>照片、Word 在浏览器里转成 PDF，不上传。拍文件默认做成白纸扫描件。</p>
     </header>
 
     <div class="layout">
@@ -20,7 +20,7 @@
           <label class="action action-photos">
             <input id="pickPhotos" type="file" accept="image/*" multiple hidden />
             <span class="action-title">照片转 PDF</span>
-            <span class="action-desc">可多选 JPG / PNG / WEBP</span>
+            <span class="action-desc">拍文件：去阴影、纸面拉白</span>
           </label>
           <label class="action action-word">
             <input id="pickDocx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
@@ -33,6 +33,14 @@
 
         <div class="wm-box">
           <label class="wm-switch">
+            <input id="scanOn" type="checkbox" checked />
+            <span>扫描增强（去阴影、纸面拉白）</span>
+          </label>
+          <p class="wm-note">适合拍文件。关掉则按原图导出。</p>
+        </div>
+
+        <div class="wm-box">
+          <label class="wm-switch">
             <input id="wmOn" type="checkbox" />
             <span>添加文字水印</span>
           </label>
@@ -41,7 +49,7 @@
 
         <p id="fileHint" class="hint">还没有选择文件</p>
         <div id="progress" class="progress" hidden></div>
-        <p id="status" class="status">全部在本机浏览器完成。默认无水印。Word 复杂排版会简化，不等于打印预览 1:1。</p>
+        <p id="status" class="status">拍文件默认做成白纸扫描件。默认无水印。Word 复杂排版会简化。</p>
 
         <div class="toolbar">
           <button id="btnDownload" class="btn-primary" type="button" disabled>下载 PDF</button>
@@ -60,7 +68,7 @@
       </section>
     </div>
 
-    <p class="credit">做法参考 josch/img2pdf、mwilliamson/mammoth。转换在浏览器本地完成，文件不上传。水印仅在打开开关并填写文字时才会加上。</p>
+    <p class="credit">扫描增强：估计纸面光照后去阴影、把背景拉到白纸色。转换在浏览器本地完成。水印仅在打开开关并填写文字时才会加上。</p>
   </div>
   <script src="zip.js"></script>
   <script src="pdf.js"></script>

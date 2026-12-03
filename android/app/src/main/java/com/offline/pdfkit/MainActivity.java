@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private static final String PREF = "pdfkit";
     private static final String PREF_WM_ON = "wm_on";
     private static final String PREF_WM_TEXT = "wm_text";
+    private static final String PREF_SCAN = "scan_on";
 
     private TextView status;
     private TextView fileHint;
@@ -50,6 +51,7 @@ public class MainActivity extends Activity {
     private Button btnShare;
     private Switch wmSwitch;
     private EditText wmInput;
+    private Switch scanSwitch;
     private Uri lastPdf;
     private String lastName;
     private boolean busy;
@@ -82,12 +84,12 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
 
         TextView sub = new TextView(this);
-        sub.setText("照片、Word 在手机里直接转成 PDF，不上传。默认无水印，需要时再自己写。");
+        sub.setText("照片、Word 在手机里直接转成 PDF，不上传。拍文件默认做成白纸扫描件。");
         sub.setTextColor(0xFF4B5563);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setPadding(0, dp(6), 0, dp(18));
 
-        btnPhotos = actionButton("照片转 PDF", "可多选 JPG / PNG / WEBP / HEIC", 0xFF1F6FEB);
+        btnPhotos = actionButton("照片转 PDF", "拍文件：去阴影、纸面拉白，尽量看不出拍照痕迹", 0xFF1F6FEB);
         btnWord = actionButton("Word 转 PDF", "选择 .docx，正文、标题、表格、图片会带上", 0xFF0F766E);
         btnShare = new Button(this);
         btnShare.setText("打开 / 分享刚生成的 PDF");
@@ -100,13 +102,40 @@ public class MainActivity extends Activity {
         shareLp.topMargin = dp(10);
         btnShare.setLayoutParams(shareLp);
 
+        LinearLayout scanBox = new LinearLayout(this);
+        scanBox.setOrientation(LinearLayout.VERTICAL);
+        scanBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+        scanBox.setBackground(round(0xFFFFFFFF, 0xFFE5E7EB));
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        scanLp.topMargin = dp(16);
+        scanBox.setLayoutParams(scanLp);
+
+        scanSwitch = new Switch(this);
+        scanSwitch.setText("扫描增强（去阴影、纸面拉白）");
+        scanSwitch.setTextColor(0xFF111827);
+        scanSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        scanSwitch.setChecked(getSharedPreferences(PREF, MODE_PRIVATE).getBoolean(PREF_SCAN, true));
+        TextView scanHint = new TextView(this);
+        scanHint.setText("适合拍文件。关掉则按原图导出。");
+        scanHint.setTextColor(0xFF6B7280);
+        scanHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        scanHint.setPadding(0, dp(6), 0, 0);
+        scanSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
+                persistScan();
+            }
+        });
+        scanBox.addView(scanSwitch);
+        scanBox.addView(scanHint);
+
         LinearLayout wmBox = new LinearLayout(this);
         wmBox.setOrientation(LinearLayout.VERTICAL);
         wmBox.setPadding(dp(14), dp(12), dp(14), dp(12));
         wmBox.setBackground(round(0xFFFFFFFF, 0xFFE5E7EB));
         LinearLayout.LayoutParams wmLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        wmLp.topMargin = dp(16);
+        wmLp.topMargin = dp(12);
         wmBox.setLayoutParams(wmLp);
 
         wmSwitch = new Switch(this);
@@ -150,13 +179,13 @@ public class MainActivity extends Activity {
         progress.setProgressTintList(ColorStateList.valueOf(0xFF1F6FEB));
 
         status = new TextView(this);
-        status.setText("全部在本机完成。默认无水印。Word 复杂排版会简化，不等于打印预览 1:1。");
+        status.setText("拍文件默认做成白纸扫描件。默认无水印。Word 复杂排版会简化。");
         status.setTextColor(0xFF6B7280);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         status.setPadding(0, dp(8), 0, 0);
 
         TextView credit = new TextView(this);
-        credit.setText("做法参考开源项目：josch/img2pdf（照片一页一张）、mwilliamson/mammoth（解析 docx）。输出用 Android PdfDocument。水印仅在你打开开关并填写文字时才会加上。");
+        credit.setText("扫描增强：估计纸面光照后去阴影、把背景拉到白纸色。水印仅在打开开关并填写文字时才会加上。");
         credit.setTextColor(0xFF9CA3AF);
         credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         credit.setPadding(0, dp(24), 0, 0);
@@ -178,6 +207,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(12));
         root.addView(spacer(12));
         root.addView(btnWord);
+        root.addView(scanBox);
         root.addView(wmBox);
         root.addView(btnShare);
         root.addView(fileHint);
@@ -306,13 +336,15 @@ public class MainActivity extends Activity {
         setBusy(true, "正在把 " + images.size() + " 张照片写成 PDF…");
         fileHint.setText("已选 " + images.size() + " 张照片");
         persistWatermark();
+        persistScan();
         final String wm = currentWatermark();
-        final String name = "照片_" + stamp() + ".pdf";
+        final boolean scan = scanSwitch == null || scanSwitch.isChecked();
+        final String name = "扫描_" + stamp() + ".pdf";
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    ImagePdf.convert(getContentResolver(), images, bos, wm);
+                    ImagePdf.convert(getContentResolver(), images, bos, wm, scan);
                     finishOk(name, bos.toByteArray(), wm);
                 } catch (Exception e) {
                     fail(e);
@@ -374,6 +406,12 @@ public class MainActivity extends Activity {
                 .apply();
     }
 
+    private void persistScan() {
+        getSharedPreferences(PREF, MODE_PRIVATE).edit()
+                .putBoolean(PREF_SCAN, scanSwitch == null || scanSwitch.isChecked())
+                .apply();
+    }
+
     private void syncWatermarkUi() {
         boolean on = wmSwitch != null && wmSwitch.isChecked();
         if (wmInput != null) {
@@ -396,6 +434,7 @@ public class MainActivity extends Activity {
         btnPhotos.setEnabled(!on);
         btnWord.setEnabled(!on);
         if (wmSwitch != null) wmSwitch.setEnabled(!on);
+        if (scanSwitch != null) scanSwitch.setEnabled(!on);
         syncWatermarkUi();
         progress.setVisibility(on ? View.VISIBLE : View.GONE);
         if (msg != null) status.setText(msg);

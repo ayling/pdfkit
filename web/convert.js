@@ -1,9 +1,216 @@
 (function (global) {
   var PAGE_W = 595;
   var PAGE_H = 842;
-  var PHOTO_MARGIN = 18;
   var DOC_MARGIN = 54;
   var SCALE = 2; // 预览 / 导出清晰度
+
+  function scanOn() {
+    var box = document.getElementById("scanOn");
+    return !box || box.checked;
+  }
+
+  function clamp(v) {
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+
+  function percentile(values, p) {
+    var hist = new Array(256);
+    var i;
+    for (i = 0; i < 256; i++) hist[i] = 0;
+    for (i = 0; i < values.length; i++) {
+      var v = values[i] | 0;
+      if (v < 0) v = 0;
+      if (v > 255) v = 255;
+      hist[v]++;
+    }
+    var target = (p / 100) * values.length;
+    var acc = 0;
+    for (i = 0; i < 256; i++) {
+      acc += hist[i];
+      if (acc >= target) return i;
+    }
+    return 255;
+  }
+
+  function downsampleMax(lum, w, h, sw, sh) {
+    var out = new Uint8Array(sw * sh);
+    var sy, sx, y, x;
+    for (sy = 0; sy < sh; sy++) {
+      var y0 = Math.floor(sy * h / sh);
+      var y1 = Math.floor((sy + 1) * h / sh);
+      if (y1 <= y0) y1 = y0 + 1;
+      for (sx = 0; sx < sw; sx++) {
+        var x0 = Math.floor(sx * w / sw);
+        var x1 = Math.floor((sx + 1) * w / sw);
+        if (x1 <= x0) x1 = x0 + 1;
+        var max = 0;
+        for (y = y0; y < y1; y++) {
+          var row = y * w;
+          for (x = x0; x < x1; x++) {
+            var v = lum[row + x];
+            if (v > max) max = v;
+          }
+        }
+        out[sy * sw + sx] = max;
+      }
+    }
+    return out;
+  }
+
+  function boxBlur(img, w, h, passes) {
+    var tmp = new Uint16Array(w * h);
+    var p, y, x, dy, dx;
+    for (p = 0; p < passes; p++) {
+      for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+          var sum = 0;
+          var n = 0;
+          for (dy = -1; dy <= 1; dy++) {
+            var yy = y + dy;
+            if (yy < 0 || yy >= h) continue;
+            var row = yy * w;
+            for (dx = -1; dx <= 1; dx++) {
+              var xx = x + dx;
+              if (xx < 0 || xx >= w) continue;
+              sum += img[row + xx];
+              n++;
+            }
+          }
+          tmp[y * w + x] = (sum / n) | 0;
+        }
+      }
+      for (var i = 0; i < img.length; i++) img[i] = tmp[i];
+    }
+  }
+
+  function upsample(small, sw, sh, w, h) {
+    var out = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) {
+      var fy = (y + 0.5) * sh / h - 0.5;
+      var y0 = Math.floor(fy);
+      var y1 = y0 + 1;
+      var ty = fy - y0;
+      if (y0 < 0) { y0 = 0; ty = 0; }
+      if (y1 >= sh) y1 = sh - 1;
+      for (var x = 0; x < w; x++) {
+        var fx = (x + 0.5) * sw / w - 0.5;
+        var x0 = Math.floor(fx);
+        var x1 = x0 + 1;
+        var tx = fx - x0;
+        if (x0 < 0) { x0 = 0; tx = 0; }
+        if (x1 >= sw) x1 = sw - 1;
+        var a = small[y0 * sw + x0];
+        var b = small[y0 * sw + x1];
+        var c = small[y1 * sw + x0];
+        var d = small[y1 * sw + x1];
+        var top = a + (b - a) * tx;
+        var bot = c + (d - c) * tx;
+        out[y * w + x] = (top + (bot - top) * ty) | 0;
+      }
+    }
+    return out;
+  }
+
+  function findPaper(lum, w, h) {
+    var thr = percentile(lum, 42);
+    if (thr < 150) thr = 150;
+    var minX = w, minY = h, maxX = -1, maxY = -1, count = 0;
+    for (var y = 0; y < h; y++) {
+      var row = y * w;
+      for (var x = 0; x < w; x++) {
+        if (lum[row + x] >= thr) {
+          count++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX) return null;
+    var bw = maxX - minX + 1;
+    var bh = maxY - minY + 1;
+    var area = (bw * bh) / (w * h);
+    var fill = count / (w * h);
+    if (area > 0.97 || area < 0.28 || fill < 0.18) return null;
+    var insetX = Math.max(1, (w / 140) | 0);
+    var insetY = Math.max(1, (h / 140) | 0);
+    minX = Math.max(0, Math.min(maxX - 32, minX + insetX));
+    minY = Math.max(0, Math.min(maxY - 32, minY + insetY));
+    maxX = Math.min(w - 1, Math.max(minX + 32, maxX - insetX));
+    maxY = Math.min(h - 1, Math.max(minY + 32, maxY - insetY));
+    bw = maxX - minX + 1;
+    bh = maxY - minY + 1;
+    if (bw < 32 || bh < 32) return null;
+    return { x: minX, y: minY, w: bw, h: bh };
+  }
+
+  function enhanceImage(img) {
+    var maxSide = 2200;
+    var iw = img.naturalWidth || img.width;
+    var ih = img.naturalHeight || img.height;
+    var scale = Math.min(1, maxSide / Math.max(iw, ih));
+    var w = Math.max(8, Math.round(iw * scale));
+    var h = Math.max(8, Math.round(ih * scale));
+    var canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    var image = ctx.getImageData(0, 0, w, h);
+    var data = image.data;
+    var n = w * h;
+    var lum = new Uint8Array(n);
+    var i, p;
+    for (i = 0, p = 0; i < n; i++, p += 4) {
+      lum[i] = (data[p] * 30 + data[p + 1] * 59 + data[p + 2] * 11) / 100;
+    }
+    var cell = Math.max(32, Math.min(96, Math.min(w, h) / 16));
+    var sw = Math.max(8, (w / cell) | 0);
+    var sh = Math.max(8, (h / cell) | 0);
+    var small = downsampleMax(lum, w, h, sw, sh);
+    boxBlur(small, sw, sh, 3);
+    var bg = upsample(small, sw, sh, w, h);
+    var flat = new Uint8Array(n);
+    for (i = 0, p = 0; i < n; i++, p += 4) {
+      var origR = data[p];
+      var origG = data[p + 1];
+      var origB = data[p + 2];
+      var origL = lum[i];
+      var bgi2 = bg[i] < 16 ? 16 : bg[i];
+      var norm = origL * 255 / bgi2;
+      if (norm > 255) norm = 255;
+      var r, g, b;
+      if (norm < 150) {
+        r = origR; g = origG; b = origB;
+      } else {
+        var paper = (norm - 150) / 105;
+        if (paper < 0) paper = 0;
+        if (paper > 1) paper = 1;
+        paper = 0.75 + 0.25 * paper;
+        r = clamp((origR * 255 / bgi2) | 0);
+        g = clamp((origG * 255 / bgi2) | 0);
+        b = clamp((origB * 255 / bgi2) | 0);
+        r = clamp((r + (255 - r) * paper) | 0);
+        g = clamp((g + (255 - g) * paper) | 0);
+        b = clamp((b + (255 - b) * paper) | 0);
+      }
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+      flat[i] = (r * 30 + g * 59 + b * 11) / 100;
+    }
+    ctx.putImageData(image, 0, 0);
+    var box = findPaper(flat, w, h);
+    if (box) {
+      var cut = document.createElement("canvas");
+      cut.width = box.w;
+      cut.height = box.h;
+      cut.getContext("2d").drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      return cut;
+    }
+    return canvas;
+  }
 
   function watermarkOn() {
     var box = document.getElementById("wmOn");
@@ -60,22 +267,23 @@
     });
   }
 
-  async function photosToPages(files, wm) {
+  async function photosToPages(files, wm, scan) {
     var pages = [];
     for (var i = 0; i < files.length; i++) {
       var img = await loadImageFile(files[i]);
-      var landscape = img.naturalWidth > img.naturalHeight;
+      var source = scan ? enhanceImage(img) : img;
+      var iw = source.width || source.naturalWidth;
+      var ih = source.height || source.naturalHeight;
+      var landscape = iw > ih;
       var pw = landscape ? PAGE_H : PAGE_W;
       var ph = landscape ? PAGE_W : PAGE_H;
       var page = pageCanvas(pw, ph);
-      var maxW = pw - PHOTO_MARGIN * 2;
-      var maxH = ph - PHOTO_MARGIN * 2;
-      var scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-      var dw = img.naturalWidth * scale;
-      var dh = img.naturalHeight * scale;
+      var scale = Math.max(pw / iw, ph / ih);
+      var dw = iw * scale;
+      var dh = ih * scale;
       var left = (pw - dw) / 2;
       var top = (ph - dh) / 2;
-      page.ctx.drawImage(img, left, top, dw, dh);
+      page.ctx.drawImage(source, left, top, dw, dh);
       drawWatermark(page.ctx, pw, ph, wm);
       pages.push(page);
     }
@@ -462,6 +670,7 @@
 
   global.Convert = {
     watermarkOn: watermarkOn,
+    scanOn: scanOn,
     photosToPages: photosToPages,
     docxToPages: docxToPages
   };

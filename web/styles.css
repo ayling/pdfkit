@@ -94,6 +94,11 @@ body {
   min-height: 32px;
 }
 .wm-switch input { width: 18px; height: 18px; }
+.wm-note {
+  margin: 6px 0 0;
+  color: var(--faint);
+  font-size: 0.78rem;
+}
 .wm-box input[type="text"] {
   width: 100%;
   margin-top: 10px;

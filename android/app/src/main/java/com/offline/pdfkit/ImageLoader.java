@@ -16,7 +16,7 @@ final class ImageLoader {
         return ImageDecoder.decodeBitmap(src, new ImageDecoder.OnHeaderDecodedListener() {
             @Override
             public void onHeaderDecoded(ImageDecoder decoder, ImageDecoder.ImageInfo info, ImageDecoder.Source source) {
-                decoder.setMutableRequired(false);
+                decoder.setMutableRequired(true);
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 Size size = info.getSize();
                 int w = size.getWidth();
