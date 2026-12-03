@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f6fa" />
+  <title>转 PDF</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <h1>转 PDF</h1>
+      <p>照片、Word 在浏览器里转成 PDF，不上传。默认无水印，需要时再自己写。</p>
+    </header>
+
+    <div class="layout">
+      <section class="panel">
+        <div class="actions">
+          <label class="action action-photos">
+            <input id="pickPhotos" type="file" accept="image/*" multiple hidden />
+            <span class="action-title">照片转 PDF</span>
+            <span class="action-desc">可多选 JPG / PNG / WEBP</span>
+          </label>
+          <label class="action action-word">
+            <input id="pickDocx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
+            <span class="action-title">Word 转 PDF</span>
+            <span class="action-desc">选择 .docx，正文、标题、表格、图片会带上</span>
+          </label>
+        </div>
+
+        <div id="dropzone" class="dropzone">把照片或 Word 拖到这里</div>
+
+        <div class="wm-box">
+          <label class="wm-switch">
+            <input id="wmOn" type="checkbox" />
+            <span>添加文字水印</span>
+          </label>
+          <input id="wmText" type="text" placeholder="自定义水印，例如：内部资料 仅供查阅" autocomplete="off" disabled />
+        </div>
+
+        <p id="fileHint" class="hint">还没有选择文件</p>
+        <div id="progress" class="progress" hidden></div>
+        <p id="status" class="status">全部在本机浏览器完成。默认无水印。Word 复杂排版会简化，不等于打印预览 1:1。</p>
+
+        <div class="toolbar">
+          <button id="btnDownload" class="btn-primary" type="button" disabled>下载 PDF</button>
+          <button id="btnClear" class="btn-ghost" type="button">清空</button>
+        </div>
+      </section>
+
+      <section class="preview-wrap">
+        <div class="preview-head">
+          <h2>预览</h2>
+          <span id="pageCount">0 页</span>
+        </div>
+        <div id="preview" class="preview">
+          <div class="preview-empty">选择文件后，这里显示每一页</div>
+        </div>
+      </section>
+    </div>
+
+    <p class="credit">做法参考 josch/img2pdf、mwilliamson/mammoth。转换在浏览器本地完成，文件不上传。水印仅在打开开关并填写文字时才会加上。</p>
+  </div>
+  <script src="zip.js"></script>
+  <script src="pdf.js"></script>
+  <script src="convert.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

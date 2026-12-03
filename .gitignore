@@ -1,0 +1,18 @@
+# 构建产物
+android/build-work.*/
+android/dist/
+*.apk
+*.idsig
+*.class
+
+# 签名密钥
+android/.debug.keystore
+
+# 系统 / 编辑器
+.DS_Store
+*.log
+.idea/
+.vscode/
+
+# 本地服务
+/tmp/
